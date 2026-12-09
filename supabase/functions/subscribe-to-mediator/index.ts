@@ -1,5 +1,5 @@
 /**
- * supabase/functions/subscribe-to-mediator/index.ts
+ * supabase/functions/subscribe-to-mediator/index.ts  (مُحصَّنة: تحقق مدخلات + CAS على المحافظ)
  *
  * ✅ يدعم اشتراك متعدد مع وسطاء مختلفين
  * ✅ INSERT في mediator_clients (لا UPSERT) → يزيد العداد التاريخي
@@ -33,8 +33,9 @@ Deno.serve(async (req)=>{
       error: 'Invalid JSON'
     }, 400);
   }
-  if (!mediator_id || !coins || coins <= 0) return json({
-    error: 'mediator_id and coins required'
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (typeof mediator_id !== 'string' || !UUID_RE.test(mediator_id) || !Number.isInteger(coins) || coins <= 0 || coins > 10_000_000) return json({
+    error: 'mediator_id and integer coins required'
   }, 400);
   const SUPA_URL = Deno.env.get('SUPABASE_URL');
   const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY');
@@ -119,27 +120,39 @@ Deno.serve(async (req)=>{
   const newEvents = (mWallet.total_subscription_events ?? 0) + 1;
   const userName = uProf.full_name ?? 'مستخدم';
   const userAvatar = uProf.avatar_url ?? null;
-  // STEP A: تحديث المحافظ أولاً
-  const [wR, mwR] = await Promise.all([
-    admin.from('wallets').update({
-      balance: newUserBal,
-      updated_at: now
-    }).eq('id', user.id),
-    admin.from('mediator_wallets').update({
-      total_coins: newMedCoins,
-      total_tnd: newMedTnd,
-      pending_tnd: newMedPend,
-      total_subscription_events: newEvents,
-      updated_at: now
-    }).eq('mediator_id', mediator_id)
-  ]);
-  if (wR.error || mwR.error) return json({
-    error: 'Failed to update wallets',
-    details: [
-      wR.error?.message,
-      mwR.error?.message
-    ]
-  }, 500);
+  // STEP A: تحديث المحافظ — بمقارنة-وتبديل (CAS) حتى لا يُخصم المستخدم مرة ويُدفع للوسيط مرتين
+  const { data: debited } = await admin.from('wallets')
+    .update({ balance: newUserBal, updated_at: now })
+    .eq('id', user.id).eq('balance', uWallet.balance)
+    .select('balance').maybeSingle();
+  if (!debited) return json({ error: 'Concurrent request, retry' }, 409);
+
+  // رصيد الوسيط: نعيد القراءة والتحديث بـ CAS (قد يشترك عملاء آخرون في اللحظة نفسها)
+  let mwOk = false;
+  let medCoinsAfter = newMedCoins, medEventsAfter = newEvents;
+  let curMW = mWallet;
+  for (let i = 0; i < 6 && !mwOk; i++) {
+    const nCoins = (curMW.total_coins ?? 0) + coins;
+    const nTnd   = (curMW.total_tnd ?? 0) + share;
+    const nPend  = (curMW.pending_tnd ?? 0) + share;
+    const nEv    = (curMW.total_subscription_events ?? 0) + 1;
+    const { data: upd } = await admin.from('mediator_wallets')
+      .update({ total_coins: nCoins, total_tnd: nTnd, pending_tnd: nPend, total_subscription_events: nEv, updated_at: now })
+      .eq('mediator_id', mediator_id)
+      .eq('total_coins', curMW.total_coins ?? 0).eq('total_subscription_events', curMW.total_subscription_events ?? 0)
+      .select('total_coins').maybeSingle();
+    if (upd) { mwOk = true; medCoinsAfter = nCoins; medEventsAfter = nEv; break; }
+    const { data: fresh } = await admin.from('mediator_wallets')
+      .select('total_coins, total_tnd, pending_tnd, total_subscription_events').eq('mediator_id', mediator_id).single();
+    if (!fresh) break;
+    curMW = fresh;
+  }
+  if (!mwOk) {
+    // نعيد رصيد المستخدم (استرداد) ثم نفشل
+    await admin.from('wallets').update({ balance: uWallet.balance, updated_at: now }).eq('id', user.id).eq('balance', newUserBal);
+    return json({ error: 'Failed to update mediator wallet' }, 500);
+  }
+
   // STEP B: باقي العمليات
   const [clientRes, medSubRes, txUserRes, txMedRes, fifoRes] = await Promise.all([
     // INSERT جديد دائماً → يزيد COUNT في get_mediators()
@@ -180,7 +193,7 @@ Deno.serve(async (req)=>{
       user_id: user.id,
       mediator_id,
       amount: coins,
-      balance_after: newMedCoins,
+      balance_after: medCoinsAfter,
       action: 'deposit',
       source: 'mediator_income',
       user_name: userName,
@@ -208,7 +221,7 @@ Deno.serve(async (req)=>{
     mediator_share: share,
     commission_rate: rate,
     expires_at: expiresISO,
-    total_events: newEvents,
+    total_events: medEventsAfter,
     ...errs.length && {
       warnings: errs
     }

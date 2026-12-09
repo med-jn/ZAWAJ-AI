@@ -1,10 +1,10 @@
 'use client';
 /**
- * 📁 lib/services/AdManager.ts — ZAWAJ AI v2 (يستبدل الملف القديم)
- * ✅ أسماء الأحداث من enum الحزمة نفسها (لا نصوص مكتوبة يدوياً)
- * ✅ isReady يُضبط بعد نجاح prepareInterstitial حتى لو لم يصل حدث Loaded
- * ✅ إعادة تحميل تلقائية عند الفشل
- * ✅ لا يتعارض مع إعلان المكافأة (adState)
+ * 📁 lib/services/AdManager.ts — ZAWAJ AI v3
+ * ✅ سياسة تردد موحّدة لكل مواضع الإعلان البيني (التصفح + فتح الملف الشخصي)
+ * ✅ متوافق مع سياسة AdMob: لا أكثر من إعلان واحد كل إجراءين، ولا إعلان فور إغلاق آخر،
+ *    ولا إعلان والتطبيق في الخلفية، وفترة سماح في بداية الجلسة
+ * ✅ يتنسّق مع إعلان App Open (AppOpenService) فلا يتداخلان
  * ✅ watchdog: لا يمكن أن يعلق الانتقال إذا لم يصل حدث الإغلاق
  */
 import {
@@ -12,21 +12,29 @@ import {
   INTERSTITIAL_ID, INTERSTITIAL_IS_TEST,
 } from './admobCore';
 
-// ── إعدادات التردد ───────────────────────────────────────────
-const MIN_INTERVAL_MS = 30_000; // أقل فاصل بين إعلانين Interstitial
-const MAX_PER_SESSION = 30;
+// ── إعدادات التردد (عدّلها هنا فقط) ───────────────────────────
+type Kind = 'swipe' | 'profile';
+const MIN_INTERVAL_MS: Record<Kind, number> = {
+  swipe:   45_000,  // التصفح: كل 10 بطاقات (home) بشرط مرور 45ث على آخر إعلان
+  profile: 75_000,  // فتح ملف شخصي: بشرط مرور 75ث على آخر إعلان
+};
+const MIN_ACTIONS_BETWEEN = 2;      // سياسة AdMob: إعلان واحد كحد أقصى كل إجراءين للمستخدم
+const SESSION_GRACE_MS    = 90_000; // لا إعلان بيني في أول 90 ثانية من فتح التطبيق
+const MAX_PER_SESSION     = 20;
+
+const sessionStartAt = Date.now();
 
 let listenersP: Promise<void> | null = null;
 let isPreparing = false;
 let isReady     = false;
 let isShowing   = false;
-let lastShownAt = 0;
+let lastShownAt = 0;          // آخر عرض أو إغلاق لأي إعلان بملء الشاشة
 let sessionCount = 0;
+let actionsSinceAd = 0;
 let pendingCallback: (() => void) | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-// إعادة المحاولة بتباعد متزايد (30ث ← 60ث ← … ← 5د) كي لا نُغرق AdMob بطلبات
-// عند غياب الإعلانات (No fill). يُعاد الضبط عند أول نجاح.
+// إعادة المحاولة بتباعد متزايد (30ث ← 60ث ← … ← 5د) عند غياب الإعلانات (No fill)
 const RETRY_MIN_MS = 30_000;
 const RETRY_MAX_MS = 5 * 60_000;
 let retryDelay = RETRY_MIN_MS;
@@ -42,7 +50,9 @@ function finish() {
   isShowing = false;
   adState.fullscreenShowing = false;
   isReady = false;
-  preloadInterstitial(); // جهّز الإعلان التالي
+  lastShownAt = Date.now();   // الفاصل يُحسب من لحظة الإغلاق
+  actionsSinceAd = 0;
+  preloadInterstitial();      // جهّز الإعلان التالي
   const cb = pendingCallback;
   pendingCallback = null;
   cb?.();
@@ -71,7 +81,7 @@ function setupListeners(): Promise<void> {
   return listenersP;
 }
 
-/** حمّل إعلاناً مسبقاً (تُستدعى عند فتح الهوم وبعد كل عرض تلقائياً) */
+/** حمّل إعلاناً مسبقاً (تُستدعى عند فتح الهوم والملف الشخصي وبعد كل عرض تلقائياً) */
 export async function preloadInterstitial() {
   if (!IS_NATIVE || isPreparing || isReady) return;
   isPreparing = true;
@@ -82,7 +92,6 @@ export async function preloadInterstitial() {
       adId:      INTERSTITIAL_ID,
       isTesting: INTERSTITIAL_IS_TEST,
     });
-    // prepareInterstitial تنتهي بعد اكتمال التحميل
     isReady = true;
     isPreparing = false;
     retryDelay = RETRY_MIN_MS;
@@ -95,11 +104,30 @@ export async function preloadInterstitial() {
   }
 }
 
-function canShow(): boolean {
-  if (!IS_NATIVE) return false;
+// ── التنسيق مع إعلانات ملء الشاشة الأخرى (App Open / Rewarded) ─────
+/** يُستدعى عند انتهاء أي إعلان بملء الشاشة من خارج هذا الملف */
+export function noteExternalFullscreenAd() {
+  lastShownAt = Date.now();
+  actionsSinceAd = 0;
+}
+export function msSinceLastFullscreen(): number {
+  return Date.now() - lastShownAt;
+}
+/** إجراء مستخدم (فتح/تمرير) لا يعرض إعلاناً بذاته */
+export function noteUserAction() { actionsSinceAd++; }
+
+function appVisible(): boolean {
+  try { return typeof document === 'undefined' || document.visibilityState === 'visible'; }
+  catch { return true; }
+}
+
+function canShow(kind: Kind): boolean {
+  if (!IS_NATIVE || !appVisible()) return false;
   if (isShowing || adState.fullscreenShowing || !isReady) return false;
   if (sessionCount >= MAX_PER_SESSION) return false;
-  if (Date.now() - lastShownAt < MIN_INTERVAL_MS) return false;
+  if (Date.now() - sessionStartAt < SESSION_GRACE_MS) return false;
+  if (Date.now() - lastShownAt < MIN_INTERVAL_MS[kind]) return false;
+  if (kind === 'profile' && actionsSinceAd < MIN_ACTIONS_BETWEEN) return false;
   return true;
 }
 
@@ -112,9 +140,9 @@ async function doShow(): Promise<void> {
   await AdMob.showInterstitial();
 }
 
-/** يعرض الإعلان إن كان جاهزاً ومسموحاً. يرجع true إذا عُرض فعلاً. */
+/** التصفح (home): يعرض الإعلان إن كان جاهزاً ومسموحاً. يرجع true إذا عُرض فعلاً. */
 export async function showInterstitialIfReady(): Promise<boolean> {
-  if (!canShow()) {
+  if (!canShow('swipe')) {
     if (IS_NATIVE && !isReady) preloadInterstitial();
     return false;
   }
@@ -131,12 +159,8 @@ export async function showInterstitialIfReady(): Promise<boolean> {
   }
 }
 
-/**
- * يعرض الإعلان (إن كان مؤهلاً) ثم ينفّذ onComplete بعد إغلاقه.
- * إن لم يكن جاهزاً ينفّذ onComplete فوراً بلا تأخير.
- */
-export function showInterstitialThenRun(onComplete: () => void) {
-  if (!canShow()) {
+function showThenRun(kind: Kind, onComplete: () => void) {
+  if (!canShow(kind)) {
     if (IS_NATIVE && !isReady) preloadInterstitial();
     onComplete();
     return;
@@ -162,4 +186,19 @@ export function showInterstitialThenRun(onComplete: () => void) {
     preloadInterstitial();
     run();
   });
+}
+
+/** يعرض الإعلان (إن كان مؤهلاً) ثم ينفّذ onComplete بعد إغلاقه، أو فوراً إن لم يُعرض. */
+export function showInterstitialThenRun(onComplete: () => void) {
+  showThenRun('swipe', onComplete);
+}
+
+/**
+ * عند فتح ملف شخصي من أي واجهة: يُحتسب كإجراء مستخدم، ويُعرض إعلان إن تحققت
+ * الشروط (إجراءان على الأقل + 75ث منذ آخر إعلان + إعلان جاهز + ليس في أول 90ث).
+ * يُنفَّذ onComplete بعد الإغلاق أو فوراً إن لم يُعرض شيء.
+ */
+export function showInterstitialForProfileOpen(onComplete: () => void) {
+  actionsSinceAd++;
+  showThenRun('profile', onComplete);
 }

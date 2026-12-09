@@ -361,18 +361,21 @@ export default function SubscribersPage() {
 
     const ids = ms.map(s => s.id);
 
-    const [profRes, notesRes] = await Promise.all([
+    const [profRes, notesRes, contactsRes] = await Promise.all([
       supabase.from('profiles')
-        .select('id,full_name,avatar_url,age,city,country,gender,profile_completion_percent,whatsapp,tiktok,verification_status')
+        .select('id,full_name,avatar_url,age,city,country,gender,profile_completion_percent,verification_status')
         .in('id', ids),
       supabase.from('mediator_notes')
         .select('id, content')            // id = subscriber_id في هذا الجدول
         .eq('mediator_id', user.id)
         .in('id', ids),
+      // وسائل التواصل لا تُقرأ من profiles مباشرة: دالة تعيدها لمشتركي هذا الوسيط فقط
+      supabase.rpc('get_subscriber_contacts'),
     ]);
 
     const pMap = Object.fromEntries((profRes.data ?? []).map(p => [p.id, p]));
     const nMap = Object.fromEntries((notesRes.data ?? []).map(n => [n.id, n.content ?? '']));
+    const cMap: Record<string, any> = Object.fromEntries((contactsRes.data ?? []).map((c: any) => [c.id, c]));
 
     setSubs(ms.map(s => ({
       id: s.id, status: s.status, expires_at: s.expires_at, subscribed_at: s.created_at,
@@ -383,8 +386,8 @@ export default function SubscribersPage() {
       country:                    pMap[s.id]?.country ?? null,
       gender:                     pMap[s.id]?.gender ?? 'male',
       profile_completion_percent: pMap[s.id]?.profile_completion_percent ?? 0,
-      whatsapp:                   pMap[s.id]?.whatsapp ?? null,
-      tiktok:                     pMap[s.id]?.tiktok ?? null,
+      whatsapp:                   cMap[s.id]?.whatsapp ?? null,
+      tiktok:                     cMap[s.id]?.tiktok ?? null,
       verification_status:        pMap[s.id]?.verification_status ?? null,
       notes:                      nMap[s.id] ?? '',
     })));

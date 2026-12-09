@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase }  from '@/lib/supabase/client';
+import BrandLoader from '@/components/system/BrandLoader';
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -75,35 +76,5 @@ export default function AuthCallbackPage() {
     handleCallback();
   }, [router]);
 
-  return (
-    <div style={{
-      minHeight: '100dvh',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: '#080008',
-      gap: '24px',
-      fontFamily: 'Cairo, sans-serif',
-    }}>
-      <div style={{
-        color: '#C084FC',
-        fontSize: '28px',
-        fontWeight: 900,
-        letterSpacing: '0.15em',
-        animation: 'pulse 1.5s ease-in-out infinite',
-      }}>
-        ZAWAJ AI
-      </div>
-      <p style={{ color: '#fff', fontSize: '16px', margin: 0 }}>
-        جاري تسجيل الدخول...
-      </p>
-      <style>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.4; }
-        }
-      `}</style>
-    </div>
-  );
+  return <BrandLoader label="جاري تسجيل الدخول..." />;
 }

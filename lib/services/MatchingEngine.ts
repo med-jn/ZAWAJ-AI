@@ -1,5 +1,8 @@
 /**
- * 🧠 MatchingEngine — ZAWAJ AI v6
+ * 🧠 MatchingEngine — ZAWAJ AI v7
+ * ✅ يعرض كل مستخدمي الجنس المقابل: لا يُستثنى إلا المحظورون والمُعجَب بهم والوسطاء والحسابات
+ *    المعطّلة/المخفية وغير المكتملة، وما يحدده المستخدم بنفسه من فلاتر
+ * ✅ القرب والتوافق للترتيب فقط (مع عشوائية خفيفة لتنوّع العرض) وليس للإخفاء
  * ✅ يستورد DiscoveryFilters من @/components/filter/types
  * ✅ البحث الجغرافي عبر RPC nearby_profiles (ST_DWithin + PostGIS)
  * ✅ fallback للاستعلام العادي إذا لم يكن هناك موقع
@@ -43,7 +46,7 @@ const SELECT_COLS = [
   'conflict_style', 'affection_style', 'life_priority',
   'parenting_style', 'relationship_with_family',
   'interests', 'health_habits',
-  'birth_date', 'is_completed', 'role',
+  'is_completed', 'role', 'last_active_at', 'created_at',
   'wallets(badge_type)',
 ].join(', ');
 
@@ -53,6 +56,17 @@ const D = {
   heightMin: 140, heightMax: 210,
   weightMin: 40,  weightMax: 150,
 };
+
+// نطاقات واسعة تُرسل للبحث الجغرافي عندما لا يغيّر المستخدم الفلتر (حتى لا تُخفي القيم الافتراضية أحداً)
+const WIDE = {
+  ageMin: 18, ageMax: 99,
+  heightMin: 100, heightMax: 260,
+  weightMin: 25,  weightMax: 400,
+};
+const pick = (v: number | undefined, def: number, wide: number) =>
+  (v === undefined || v === def) ? wide : v;
+
+const MAX_ROWS = 1000;
 
 export class MatchingEngine {
 
@@ -130,12 +144,12 @@ export class MatchingEngine {
         p_housing_type:         filters.housing_type         ?? [],
 
         // نطاقات
-        p_age_min:    filters.ageMin    ?? D.ageMin,
-        p_age_max:    filters.ageMax    ?? D.ageMax,
-        p_height_min: filters.heightMin ?? D.heightMin,
-        p_height_max: filters.heightMax ?? D.heightMax,
-        p_weight_min: filters.weightMin ?? D.weightMin,
-        p_weight_max: filters.weightMax ?? D.weightMax,
+        p_age_min:    pick(filters.ageMin,    D.ageMin,    WIDE.ageMin),
+        p_age_max:    pick(filters.ageMax,    D.ageMax,    WIDE.ageMax),
+        p_height_min: pick(filters.heightMin, D.heightMin, WIDE.heightMin),
+        p_height_max: pick(filters.heightMax, D.heightMax, WIDE.heightMax),
+        p_weight_min: pick(filters.weightMin, D.weightMin, WIDE.weightMin),
+        p_weight_max: pick(filters.weightMax, D.weightMax, WIDE.weightMax),
 
         // فلاتر نصية
         p_financial_status:         filters.financial_status         ?? [],
@@ -186,12 +200,14 @@ export class MatchingEngine {
       .eq('gender', opp)
       .neq('id', user.id)
       .eq('is_completed', true)
-      .or('role.is.null,role.eq.user');
+      .or('role.is.null,role.eq.user')                         // بلا وسطاء
+      .or('account_status.is.null,account_status.eq.active')  // بلا حسابات معطّلة
+      .or('is_hidden.is.null,is_hidden.eq.false');            // بلا حسابات مخفية
 
     if (!filters) {
       if (excludedIds.length > 0)
         q = q.not('id', 'in', `(${excludedIds.join(',')})`);
-      const { data, error } = await q.limit(200);
+      const { data, error } = await q.limit(MAX_ROWS);
       if (error) { console.error('[MatchingEngine]', error.message); return []; }
       return data ?? [];
     }
@@ -267,7 +283,7 @@ export class MatchingEngine {
     if (excludedIds.length > 0)
       q = q.not('id', 'in', `(${excludedIds.join(',')})`);
 
-    const { data, error } = await q.limit(200);
+    const { data, error } = await q.limit(MAX_ROWS);
     if (error) { console.error('[MatchingEngine]', error.message); return []; }
     return data ?? [];
   }
@@ -285,24 +301,25 @@ export class MatchingEngine {
   // ── الترتيب (للاستعلام العادي فقط) ───────────────────────
   // البحث الجغرافي يرجع مرتباً بالمسافة من قاعدة البيانات
   private static rank(profiles: any[], user: UserProfile): any[] {
-    return [...profiles].sort((a, b) => {
-      const aCity    = (a.city === user.city && a.country === user.country) ? 3 : 0;
-      const bCity    = (b.city === user.city && b.country === user.country) ? 3 : 0;
-      if (bCity !== aCity) return bCity - aCity;
-
-      const aCountry = a.country === user.country ? 2 : 0;
-      const bCountry = b.country === user.country ? 2 : 0;
-      if (bCountry !== aCountry) return bCountry - aCountry;
-
-      const aReady = a.readiness_level === READINESS_LEVEL_NOW ? 2 : 0;
-      const bReady = b.readiness_level === READINESS_LEVEL_NOW ? 2 : 0;
-      if (bReady !== aReady) return bReady - aReady;
-
-      const aPct = a.profile_completion_percent ?? 0;
-      const bPct = b.profile_completion_percent ?? 0;
-      if (bPct !== aPct) return bPct - aPct;
-
-      return (b.avatar_url ? 1 : 0) - (a.avatar_url ? 1 : 0);
-    });
+    const now = Date.now();
+    const DAY = 86_400_000;
+    // ترتيب بالنقاط + عشوائية خفيفة: القرب يتقدّم لكن لا يحتكر الواجهة، فيبدو العرض متنوعاً
+    const score = (p: any) => {
+      let s = Math.random() * 2.5;
+      if (p.city === user.city && p.country === user.country) s += 3;
+      else if (p.country === user.country) s += 2;
+      if (p.readiness_level === READINESS_LEVEL_NOW) s += 1.5;
+      s += ((p.profile_completion_percent ?? 0) / 100) * 1.5;
+      if (p.avatar_url) s += 1;
+      const created = p.created_at ? new Date(p.created_at).getTime() : 0;
+      if (created && now - created < 7 * DAY) s += 1.5;
+      const active = p.last_active_at ? new Date(p.last_active_at).getTime() : 0;
+      if (active && now - active < DAY) s += 1;
+      return s;
+    };
+    return profiles
+      .map(p => ({ p, s: score(p) }))
+      .sort((a, b) => b.s - a.s)
+      .map(x => x.p);
   }
 }

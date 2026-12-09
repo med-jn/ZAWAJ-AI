@@ -13,6 +13,7 @@ import { useNativeAndroid }     from '@/hooks/useNativeAndroid';
 import { useSystemScale }       from '@/hooks/useSystemScale';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { supabase }             from '@/lib/supabase/client';
+import { Capacitor }            from '@capacitor/core';
 
 // ✅ /onboarding مُزال من AUTH_PAGES — ClientLayout يعرض له PageHeader تلقائياً
 const AUTH_PAGES = ['/', '/login', '/register'];
@@ -59,6 +60,14 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
       setUserId(session?.user?.id ?? undefined);
     });
     return () => subscription.unsubscribe();
+  }, []);
+
+  // ✅ أخفِ شاشة البداية الأصلية فور جاهزية التطبيق (لا تنتظر المهلة)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    import('@capacitor/splash-screen')
+      .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 200 }))
+      .catch(() => { /* تُخفى تلقائياً بالمهلة */ });
   }, []);
 
   useNativeAndroid();

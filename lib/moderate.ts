@@ -2,7 +2,10 @@
  * 📁 lib/moderate.ts — ZAWAJ AI
  * ✅ دالة موحّدة للويب و Android (Capacitor)
  * ✅ تستدعي Supabase Edge Function — المفتاح آمن تماماً
+ * ✅ يرسل رمز دخول المستخدم إن وُجدت جلسة (الحدّ والهوية من الرمز لا من الطلب)،
+ *    وإلا يرسل مفتاح anon (مستخدم جديد قبل إنشاء الجلسة)
  */
+import { supabase } from '@/lib/supabase/client';
 
 type ModerateResult = { valid: boolean; reason: string };
 
@@ -21,12 +24,20 @@ async function callModerate(
 
   const EDGE_URL = `${url}/functions/v1/moderate`;
 
+  // رمز المستخدم إن وُجد، وإلا مفتاح anon
+  let bearer = anonKey;
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) bearer = data.session.access_token;
+  } catch { /* نكمل بمفتاح anon */ }
+
   try {
     const res = await fetch(EDGE_URL, {
       method:  "POST",
       headers: {
         "Content-Type":  "application/json",
-        "Authorization": `Bearer ${anonKey}`,
+        "Authorization": `Bearer ${bearer}`,
+        "apikey":        anonKey,
       },
       body: JSON.stringify(payload),
     });
@@ -43,6 +54,12 @@ async function callModerate(
       if (res.status === 401) {
         console.error("[moderate] مفتاح المصادقة خاطئ");
         return { valid: false, reason: "خطأ في المصادقة، حاول مجدداً." };
+      }
+      // 400/413/415: الرد يحمل سبباً مفهوماً للمستخدم
+      if (res.status === 400 || res.status === 413 || res.status === 415) {
+        let data: any = {};
+        try { data = JSON.parse(text); } catch {}
+        return { valid: false, reason: data.reason ?? "تعذّر التحقق من المحتوى." };
       }
       // أي خطأ آخر — نرفض بدل السماح
       return { valid: false, reason: "تعذّر التحقق من المحتوى، حاول مجدداً." };

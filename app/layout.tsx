@@ -3,15 +3,19 @@
  * ✅ Server Component — لا 'use client' هنا أبداً
  * ✅ Script مضمّن يطبّق الثيم + المقياس قبل أول رسم ← لا وميض
  * ✅ Sonner Toaster مُهيّأ للعربية RTL
+ * ✅ AppSplash: شاشة بداية متحركة للتطبيق الأصلي فقط (data-native)
  */
 
 import type { Metadata, Viewport } from 'next';
 import { Cairo }   from 'next/font/google';
 import { Toaster } from 'sonner';
 import './globals.css';
+import './splash.css';
 
 import ClientLayout from '@/components/layout/ClientLayout';
 import DeepLinkHandler from '@/components/system/DeepLinkHandler';
+import AppSplash from '@/components/system/AppSplash';
+import AppOpenAds from '@/components/system/AppOpenAds';
 
 const cairo = Cairo({
   subsets:  ['arabic', 'latin'],
@@ -67,6 +71,28 @@ const themeScript = `
       document.documentElement.style.setProperty('--user-scale', String(scale));
     }
   } catch (e) {}
+  // ✅ التطبيق الأصلي: يُفعّل شاشة البداية المتحركة (لا تظهر في الويب)
+  try {
+    var c = window.Capacitor;
+    if (c && typeof c.isNativePlatform === 'function' && c.isNativePlatform()) {
+      document.documentElement.setAttribute('data-native', '1');
+    }
+  } catch (e) {}
+})();
+`;
+
+/**
+ * يُشغَّل مباشرة بعد HTML الشاشة المتحركة: يُخفي شاشة النظام الأصلية فوراً
+ * حتى يرى المستخدم الحركة من أولها (الإخفاء الاحتياطي في AppSplash وبالمهلة).
+ */
+const nativeSplashHide = `
+(function () {
+  try {
+    var c = window.Capacitor;
+    if (c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.SplashScreen) {
+      c.Plugins.SplashScreen.hide({ fadeOutDuration: 150 });
+    }
+  } catch (e) {}
 })();
 `;
 
@@ -87,6 +113,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body style={{ margin: 0, overflowX: 'hidden' }}>
+
+        <AppSplash />
+        <AppOpenAds />
+        <script dangerouslySetInnerHTML={{ __html: nativeSplashHide }} />
 
         <Toaster
           position="top-center"

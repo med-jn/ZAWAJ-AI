@@ -28,6 +28,7 @@ import { getSpecialtyLabel } from '@/constants/occupations';
 import ChatWindow           from '@/components/chat/ChatWindow';
 import { useGiftCoins }     from '@/hooks/useGiftCoins';
 import { notifyOutOfCoins } from '@/lib/services/outOfCoins';
+import { preloadInterstitial, showInterstitialForProfileOpen } from '@/lib/services/AdManager';
 
 // ── مكونات العرض ─────────────────────────────────────────────
 function Row({ icon, label, value }: {
@@ -104,6 +105,14 @@ function ViewContent() {
   const [shared,   setShared]   = useState(false);
   const [msgFlash, setMsgFlash] = useState(false);
   const [lightbox, setLightbox] = useState(false);
+  // بوابة قصيرة: تُبقي شاشة التحميل حتى يُحسم عرض الإعلان البيني (لا يظهر الملف ثم يقفز إعلان فوقه)
+  const [adGate,   setAdGate]   = useState(true);
+
+  useEffect(() => {
+    preloadInterstitial();
+    const t = setTimeout(() => setAdGate(false), 3000); // شبكة أمان
+    return () => clearTimeout(t);
+  }, []);
 
   // ── جلب المستخدم الحالي ──────────────────────────────────
   useEffect(() => {
@@ -121,7 +130,8 @@ function ViewContent() {
     if (!userId) return;
     (async () => {
       setLoading(true);
-      const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
+      // دالة آمنة: تُرجع الحقول العامة فقط (بلا هاتف أو إحداثيات أو تاريخ ميلاد)
+      const { data } = await supabase.rpc('get_profile_for_view', { p_id: userId });
       if (data) setProfile(data);
       setLoading(false);
     })();
@@ -129,7 +139,8 @@ function ViewContent() {
 
   // ── حالة الإعجاب + فحص الحظر + خصم view ────────────────
   useEffect(() => {
-    if (!me || !userId || me.id === userId) return;
+    if (!me || !userId) return;
+    if (me.id === userId) { setAdGate(false); return; }
 
     // فحص الإعجاب الحالي
     supabase.from('likes').select('id')
@@ -147,6 +158,9 @@ function ViewContent() {
       router.back();
       return;
     }
+
+    // إعلان بيني عند فتح ملف شخصي (التردد والفواصل يحكمها AdManager)
+    showInterstitialForProfileOpen(() => setAdGate(false));
 
     // خصم view في الخلفية + تسجيل
     deductBackground({ action: 'view', target_id: userId, notes: 'فتح الملف الشخصي' });
@@ -241,7 +255,7 @@ function ViewContent() {
   }, [me, userId, router]);
 
   // ── التحميل ──────────────────────────────────────────────
-  if (!userId || loading || !profile) return (
+  if (!userId || loading || !profile || adGate) return (
     <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-main)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.85, ease: 'linear' }}
         style={{ width: 30, height: 30, borderRadius: '50%', border: '2.5px solid var(--color-accent)', borderTopColor: 'transparent' }} />

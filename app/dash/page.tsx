@@ -114,9 +114,7 @@ export default function DashPage() {
     if (!user) { router.replace('/login'); return; }
     setUserId(user.id);
 
-    const { data: prof } = await supabase.from('profiles')
-      .select('full_name,avatar_url,mediator_level,created_at,role,whatsapp,tiktok')
-      .eq('id', user.id).single();
+    const { data: prof } = await supabase.rpc('get_my_profile');
 
     if (prof?.role !== 'mediator') { router.replace('/home'); return; }
     setProfile(prof as MedProfile);

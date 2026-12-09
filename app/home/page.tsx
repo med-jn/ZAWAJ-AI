@@ -163,11 +163,7 @@ export default function HomePage() {
     uidRef.current = user.id;
 
     // ✅ جلب show_photos ضمن select البروفايل
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('*, show_photos')
-      .eq('id', user.id)
-      .single();
+    const { data: profile } = await supabase.rpc('get_my_profile');
 
     if (!profile) { setLoading(false); return; }
     setCurrentUser(profile);

@@ -1,0 +1,219 @@
+﻿
+> app\actions\profileActions.ts:51:    const { error } = await 
+supabase.from("profiles").update(payload).eq("id", user.id);
+  app\actions\profileActions.ts:52:    if (error) throw error;
+  app\actions\profileActions.ts:53:
+  app\actions\profileActions.ts:54:    revalidatePath("/profile");
+  app\actions\profileActions.ts:55:    return { success: true, message: "تم تحديث بياناتك بنجاح ✅" };
+> app\actions\profileActions.ts:84:      .from("profiles")
+  app\actions\profileActions.ts:85:      .update({ avatar_url: avatarUrl, updated_at: new 
+Date().toISOString() })
+  app\actions\profileActions.ts:86:      .eq("id", userId);
+  app\actions\profileActions.ts:87:    if (error) throw error;
+  app\actions\profileActions.ts:88:
+> app\auth\callback\page.tsx:63:            .from('profiles').select('is_completed')
+  app\auth\callback\page.tsx:64:            .eq('id', session.user.id).maybeSingle();
+  app\auth\callback\page.tsx:65:
+  app\auth\callback\page.tsx:66:          router.replace(profile?.is_completed ? '/home' : '/onboarding');
+  app\auth\callback\page.tsx:67:        } else {
+> app\dash\page.tsx:117:    const { data: prof } = await supabase.from('profiles')
+  app\dash\page.tsx:118:      .select('full_name,avatar_url,mediator_level,created_at,role,whatsapp,tiktok')
+  app\dash\page.tsx:119:      .eq('id', user.id).single();
+  app\dash\page.tsx:120:
+  app\dash\page.tsx:121:    if (prof?.role !== 'mediator') { router.replace('/home'); return; }
+> app\dash\page.tsx:145:      const { data: genders } = await supabase.from('profiles')
+  app\dash\page.tsx:146:        .select('gender').in('id', subIds);
+  app\dash\page.tsx:147:      setMale(genders?.filter((p: any) => p.gender === 'male').length ?? 0);
+  app\dash\page.tsx:148:      setFemale(genders?.filter((p: any) => p.gender === 'female').length ?? 0);
+  app\dash\page.tsx:149:    } else { setMale(0); setFemale(0); }
+> app\dash\page.tsx:156:      const { data: rp } = await supabase.from('profiles')
+  app\dash\page.tsx:157:        .select('id,full_name,avatar_url').in('id', reviewerIds);
+  app\dash\page.tsx:158:      rMap = Object.fromEntries((rp ?? []).map((p: any) => [p.id, p]));
+  app\dash\page.tsx:159:    }
+  app\dash\page.tsx:160:    const rev: Review[] = rawReviews.map((r: any) => ({
+> app\dash\page.tsx:177:    const { error } = await supabase.from('profiles')
+  app\dash\page.tsx:178:      .update({ whatsapp: wa.trim() || null, tiktok: tt.trim() || null, updated_at: 
+new Date().toISOString() })
+  app\dash\page.tsx:179:      .eq('id', userId);
+  app\dash\page.tsx:180:    setSavingSocial(false);
+  app\dash\page.tsx:181:    if (error) { toast.error('فشل الحفظ'); return; }
+> app\home\page.tsx:71:    await supabase.from('profiles')
+  app\home\page.tsx:72:      .update({ discovery_position: { index, cycle, ts: Date.now() } } as any)
+  app\home\page.tsx:73:      .eq('id', uid);
+  app\home\page.tsx:74:  } catch {}
+  app\home\page.tsx:75:}
+> app\home\page.tsx:80:    const { data } = await supabase.from('profiles')
+  app\home\page.tsx:81:      .select('discovery_position').eq('id', uid).single();
+  app\home\page.tsx:82:    if (!data?.discovery_position) return null;
+  app\home\page.tsx:83:    const pos = data.discovery_position as {
+  app\home\page.tsx:84:      index: number; cycle: number; ts: number;
+> app\home\page.tsx:167:      .from('profiles')
+  app\home\page.tsx:168:      .select('*, show_photos')
+  app\home\page.tsx:169:      .eq('id', user.id)
+  app\home\page.tsx:170:      .single();
+  app\home\page.tsx:171:
+> app\likes\page.tsx:78:        .from('profiles')
+  app\likes\page.tsx:79:        .select('show_photos')
+  app\likes\page.tsx:80:        .eq('id', user.id)
+  app\likes\page.tsx:81:        .single();
+  app\likes\page.tsx:82:      if (profile) setShowPhotos(profile.show_photos ?? true);
+> app\login\page.tsx:43:        .from('profiles')
+  app\login\page.tsx:44:        .select('is_completed, account_status')
+  app\login\page.tsx:45:        .eq('id', session.user.id)
+  app\login\page.tsx:46:        .maybeSingle();
+  app\login\page.tsx:47:
+> app\login\page.tsx:51:          .from('profiles')
+  app\login\page.tsx:52:          .update({ account_status: 'active', disabled_at: null })
+  app\login\page.tsx:53:          .eq('id', session.user.id);
+  app\login\page.tsx:54:
+  app\login\page.tsx:55:        // إعادة تفعيل FCM
+> app\notifications\page.tsx:272:      ? await 
+supabase.from('profiles').select('id,full_name,avatar_url,gender,is_photos_blurred,role').in('id', ids)
+  app\notifications\page.tsx:273:      : { data: [] };
+  app\notifications\page.tsx:274:
+  app\notifications\page.tsx:275:    const profileMap = Object.fromEntries((profiles || []).map((p: any) => 
+[p.id, p]));
+  app\notifications\page.tsx:276:
+> app\profile\page.tsx:133:      const { data } = await supabase.from('profiles').select('*').eq('id', 
+user.id).single();
+  app\profile\page.tsx:134:      setProfile(data);
+  app\profile\page.tsx:135:      setLoading(false);
+  app\profile\page.tsx:136:    };
+  app\profile\page.tsx:137:    load();
+> app\profile\page.tsx:150:      await supabase.from('profiles').update({ avatar_url: url }).eq('id', 
+profile.id);
+  app\profile\page.tsx:151:      setProfile((p: any) => ({ ...p, avatar_url: url }));
+  app\profile\page.tsx:152:      toast.success('تم تحديث صورتك ✅');
+  app\profile\page.tsx:153:    } catch (e: any) {
+  app\profile\page.tsx:154:      toast.error('فشل رفع الصورة، حاول مجدداً');
+> app\register\page.tsx:39:      await supabase.from('profiles').upsert(
+  app\register\page.tsx:40:        { id: data.user.id, created_at: new Date().toISOString(), is_completed: 
+false },
+  app\register\page.tsx:41:        { onConflict: 'id' }
+  app\register\page.tsx:42:      );
+  app\register\page.tsx:43:      if (data.session) { router.push('/onboarding'); }
+> app\settings\page.tsx:249:        .from('profiles')
+  app\settings\page.tsx:250:        .select('is_photos_blurred, show_photos')
+  app\settings\page.tsx:251:        .eq('id', user.id)
+  app\settings\page.tsx:252:        .single();
+  app\settings\page.tsx:253:      if (profile) {
+> app\settings\page.tsx:329:        .from('profiles')
+  app\settings\page.tsx:330:        .update({ is_photos_blurred: photosBlurred, show_photos: showPhotos })
+  app\settings\page.tsx:331:        .eq('id', userId);
+  app\settings\page.tsx:332:      if (pErr) throw pErr;
+  app\settings\page.tsx:333:
+> app\subscribers\page.tsx:365:      supabase.from('profiles')
+  app\subscribers\page.tsx:366:        .select('id,full_name,avatar_url,age,city,country,gender,profile_comple
+tion_percent,whatsapp,tiktok,verification_status')
+  app\subscribers\page.tsx:367:        .in('id', ids),
+  app\subscribers\page.tsx:368:      supabase.from('mediator_notes')
+  app\subscribers\page.tsx:369:        .select('id, content')            // id = subscriber_id في هذا الجدول
+> app\view\page.tsx:114:        .from('profiles').select('show_photos').eq('id', data.user.id).single();
+  app\view\page.tsx:115:      setMyProfile(mp);
+  app\view\page.tsx:116:    });
+  app\view\page.tsx:117:  }, []);
+  app\view\page.tsx:118:
+> app\view\page.tsx:124:      const { data } = await supabase.from('profiles').select('*').eq('id', 
+userId).single();
+  app\view\page.tsx:125:      if (data) setProfile(data);
+  app\view\page.tsx:126:      setLoading(false);
+  app\view\page.tsx:127:    })();
+  app\view\page.tsx:128:  }, [userId]);
+> app\page.tsx:33:            .from('profiles').select('is_completed')
+  app\page.tsx:34:            .eq('id', session.user.id).maybeSingle();
+  app\page.tsx:35:          // ✅ Cold Start من إشعار: /home أولًا (ليعمل زر الرجوع) ثم الصفحة المطلوبة
+  app\page.tsx:36:          const launchRoute = await consumeLaunchRoute();
+  app\page.tsx:37:          if (launchRoute && profile?.is_completed) {
+> app\page.tsx:81:                .from('profiles').select('is_completed')
+  app\page.tsx:82:                .eq('id', session.user.id).maybeSingle();
+  app\page.tsx:83:              router.push(profile?.is_completed ? '/home' : '/onboarding');
+  app\page.tsx:84:            } catch { router.push('/home'); }
+  app\page.tsx:85:          }
+> components\chat\ChatPage.tsx:47:        .from('profiles')
+  components\chat\ChatPage.tsx:48:        .select('id, full_name, avatar_url, role, gender, last_active_at, 
+is_photos_blurred')
+  components\chat\ChatPage.tsx:49:        .eq('id', otherUserId)
+  components\chat\ChatPage.tsx:50:        .single();
+  components\chat\ChatPage.tsx:51:
+> components\chat\ChatTab.tsx:77:      .from('profiles')
+  components\chat\ChatTab.tsx:78:      .select('id, full_name, avatar_url, role, gender, last_active_at, 
+is_photos_blurred')
+  components\chat\ChatTab.tsx:79:      .in('id', otherIds);
+  components\chat\ChatTab.tsx:80:
+  components\chat\ChatTab.tsx:81:    const profileMap: Record<string, any> = {};
+> components\edit\index.tsx:64:        .from('profiles').select('*').eq('id', user.id).single();
+  components\edit\index.tsx:65:      if (!p) return;
+  components\edit\index.tsx:66:
+  components\edit\index.tsx:67:      setProfile(p);
+  components\edit\index.tsx:68:      setForm(fromProfile(p));
+> components\edit\index.tsx:211:        .from('profiles').update(payload).eq('id', userId);
+  components\edit\index.tsx:212:      if (error) throw error;
+  components\edit\index.tsx:213:
+  components\edit\index.tsx:214:      toast.success('تم حفظ التعديلات ✅', {
+  components\edit\index.tsx:215:        id: toastId, duration: 2500,
+> components\filter\index.tsx:46:        .from('profiles')
+  components\filter\index.tsx:47:        .select('gender')
+  components\filter\index.tsx:48:        .eq('id', data.user.id)
+  components\filter\index.tsx:49:        .single();
+  components\filter\index.tsx:50:      if (p?.gender) setUserGender(p.gender as 'male' | 'female');
+> components\filter\RadiusFilter.tsx:38:        supabase.from('profiles').update({
+  components\filter\RadiusFilter.tsx:39:          latitude:    loc.lat,
+  components\filter\RadiusFilter.tsx:40:          longitude:   loc.lon,
+  components\filter\RadiusFilter.tsx:41:          updated_at:  new Date().toISOString(),
+  components\filter\RadiusFilter.tsx:42:        }).eq('id', user.id).then(() => {});
+> components\layout\Navbar.tsx:177:        .from('profiles').select('role').eq('id', user.id).single();
+  components\layout\Navbar.tsx:178:      if (data?.role === 'mediator') setRole('mediator');
+  components\layout\Navbar.tsx:179:    });
+  components\layout\Navbar.tsx:180:  }, []);
+  components\layout\Navbar.tsx:181:
+> components\onboarding\index.tsx:302:      const { error } = await 
+supabase.from('profiles').update(payload).eq('id', user.id);
+  components\onboarding\index.tsx:303:      if (error) throw error;
+  components\onboarding\index.tsx:304:
+  components\onboarding\index.tsx:305:      localStorage.removeItem(DRAFT);
+  components\onboarding\index.tsx:306:      router.replace('/home');
+> components\profile\OnlineDot.tsx:32:        .from('profiles')
+  components\profile\OnlineDot.tsx:33:        .select('last_active_at')
+  components\profile\OnlineDot.tsx:34:        .eq('id', userId)
+  components\profile\OnlineDot.tsx:35:        .single();
+  components\profile\OnlineDot.tsx:36:      setOnline(isOnline(data?.last_active_at));
+> components\security\BlockedUsersSheet.tsx:229:      .from("profiles")
+  components\security\BlockedUsersSheet.tsx:230:      .select("id, full_name, avatar_url, is_photos_blurred, 
+age, city, country")
+  components\security\BlockedUsersSheet.tsx:231:      .in("id", blockedIds);
+  components\security\BlockedUsersSheet.tsx:232:
+  components\security\BlockedUsersSheet.tsx:233:    const profileMap = new Map((profiles ?? []).map((p: any) 
+=> [p.id, p]));
+> components\MatchListener.tsx:30:        .from('profiles')
+  components\MatchListener.tsx:31:        .select('avatar_url')
+  components\MatchListener.tsx:32:        .eq('id', user.id)
+  components\MatchListener.tsx:33:        .single();
+  components\MatchListener.tsx:34:      myAvatar = profile?.avatar_url ?? '/default-avatar.png';
+> components\MatchListener.tsx:57:            .from('profiles')
+  components\MatchListener.tsx:58:            .select('avatar_url')
+  components\MatchListener.tsx:59:            .eq('id', partnerId)
+  components\MatchListener.tsx:60:            .single();
+  components\MatchListener.tsx:61:
+> hooks\useMediators.ts:45:        supabase.from('profiles')
+  hooks\useMediators.ts:46:          .select('id,full_name,gender,mediator_id')
+  hooks\useMediators.ts:47:          .eq('id', user.id).single(),
+  hooks\useMediators.ts:48:
+  hooks\useMediators.ts:49:        supabase.from('mediator_subscriptions')
+> hooks\useMediators.ts:113:      .from('profiles')
+  hooks\useMediators.ts:114:      .select('id, full_name, avatar_url, age, city, gender, 
+profile_completion_percent, is_photos_blurred')
+  hooks\useMediators.ts:115:      .in('id', subUserIds)
+  hooks\useMediators.ts:116:      .eq('gender', oppGender);
+  hooks\useMediators.ts:117:
+> hooks\useMediators.ts:166:        supabase.from('profiles')
+  hooks\useMediators.ts:167:          .update({ mediator_id: null, updated_at: now })
+  hooks\useMediators.ts:168:          .eq('id', currentUser.id)
+  hooks\useMediators.ts:169:          .eq('mediator_id', mediator.id),
+  hooks\useMediators.ts:170:      ]);
+> lib\services\MatchingEngine.ts:184:      .from('profiles')
+  lib\services\MatchingEngine.ts:185:      .select(SELECT_COLS)
+  lib\services\MatchingEngine.ts:186:      .eq('gender', opp)
+  lib\services\MatchingEngine.ts:187:      .neq('id', user.id)
+  lib\services\MatchingEngine.ts:188:      .eq('is_completed', true)
+
+

@@ -60,8 +60,7 @@ export default function EditPage() {
       if (!user) { router.push('/login'); return; }
       setUserId(user.id);
 
-      const { data: p } = await supabase
-        .from('profiles').select('*').eq('id', user.id).single();
+      const { data: p } = await supabase.rpc('get_my_profile');
       if (!p) return;
 
       setProfile(p);

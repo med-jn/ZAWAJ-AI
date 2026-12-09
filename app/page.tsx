@@ -11,6 +11,7 @@ import { Capacitor }           from '@capacitor/core';
 import { Browser }             from '@capacitor/browser';
 import { App }                 from '@capacitor/app';
 import Footer                  from '@/components/layout/Footer';
+import BrandLoader                from '@/components/system/BrandLoader';
 import { consumeLaunchRoute, shouldNavigate } from '@/lib/notifications/deep-link';
 
 // [deep-link-patch] التنقل من الإشعارات صار في components/system/DeepLinkHandler.tsx
@@ -117,19 +118,7 @@ export default function LandingPage() {
     }
   };
 
-  const spinnerScreen = (msg: string) => (
-    <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column',
-      alignItems: 'center', justifyContent: 'center', gap: '16px' }}
-      className="bg-luxury-gradient">
-      <div style={{ color: 'var(--color-primary)', fontSize: 'var(--text-2xl)',
-        fontWeight: 900, letterSpacing: '0.15em',
-        animation: 'pulse 1.5s ease-in-out infinite' }}>
-        ZAWAJ AI
-      </div>
-      {msg && <p style={{ color: '#fff', fontSize: 'var(--text-sm)', margin: 0 }}>{msg}</p>}
-      <style>{`@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}`}</style>
-    </div>
-  );
+  const spinnerScreen = (msg: string) => <BrandLoader label={msg || undefined} />;
 
   if (loading)       return spinnerScreen('');
   if (googleLoading) return spinnerScreen('جاري تسجيل الدخول...');
